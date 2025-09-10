@@ -1,0 +1,146 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: pgvector/pgvector:pg15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_db
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Setup Node.js
+      uses: actions/setup-node@v3
+      with:
+        node-version: '18'
+        cache: 'npm'
+    
+    - name: Install dependencies
+      run: npm ci
+    
+    - name: Run tests
+      run: npm test
+      env:
+        DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test_db
+        NODE_ENV: test
+        ENVIRONMENT: test
+
+  build-dev:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop'
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Build and push DEV image
+      run: |
+        docker build -t mini-rag:dev .
+        docker tag mini-rag:dev ${{ secrets.DOCKER_REGISTRY }}/mini-rag:dev
+        docker push ${{ secrets.DOCKER_REGISTRY }}/mini-rag:dev
+
+  deploy-dev:
+    needs: build-dev
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop'
+    
+    steps:
+    - name: Deploy to DEV environment
+      run: |
+        echo "Deploying to DEV environment..."
+        # Aquí irían los comandos para desplegar en DEV
+        # docker-compose -f docker-compose.dev.yml up -d
+
+  build-staging:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Build and push STAGING image
+      run: |
+        docker build -t mini-rag:staging .
+        docker tag mini-rag:staging ${{ secrets.DOCKER_REGISTRY }}/mini-rag:staging
+        docker push ${{ secrets.DOCKER_REGISTRY }}/mini-rag:staging
+
+  deploy-staging:
+    needs: build-staging
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Deploy to STAGING environment
+      run: |
+        echo "Deploying to STAGING environment..."
+        # Aquí irían los comandos para desplegar en STAGING
+
+  build-prod:
+    needs: [test, deploy-staging]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v2
+    
+    - name: Build and push PROD image
+      run: |
+        docker build -t mini-rag:prod .
+        docker tag mini-rag:prod ${{ secrets.DOCKER_REGISTRY }}/mini-rag:prod
+        docker push ${{ secrets.DOCKER_REGISTRY }}/mini-rag:prod
+
+  deploy-prod:
+    needs: build-prod
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Deploy to PRODUCTION environment
+      run: |
+        echo "Deploying to PRODUCTION environment with Qdrant..."
+        # Aquí irían los comandos para desplegar en PROD
+        # docker-compose -f docker-compose.prod.yml up -d
+
+  integration-test:
+    needs: [deploy-staging, deploy-prod]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - name: Test STAGING environment
+      run: |
+        echo "Testing STAGING environment..."
+        # curl -f http://staging-url/health
+        
+    - name: Test PRODUCTION environment
+      run: |
+        echo "Testing PRODUCTION environment..."
+        # curl -f http://prod-url/health

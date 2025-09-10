@@ -1,0 +1,11 @@
+FROM pgvector/pgvector:pg15
+
+# Configuración adicional para pgvector
+ENV POSTGRES_DB=mini_rag_dev
+ENV POSTGRES_USER=postgres
+ENV POSTGRES_PASSWORD=postgres123
+
+# Copiar scripts de inicialización
+COPY ./init-db/01-init-pgvector.sql /docker-entrypoint-initdb.d/
+
+EXPOSE 5432

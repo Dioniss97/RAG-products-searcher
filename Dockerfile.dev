@@ -1,0 +1,26 @@
+FROM node:18-slim
+
+# Instalar dependencias del sistema
+RUN apt-get update && apt-get install -y \
+    libgomp1 \
+    libc6 \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Copiar package.json y instalar dependencias
+COPY package*.json ./
+RUN npm ci
+
+# Copiar archivos de configuración
+COPY vite.config.js ./
+COPY index.html ./
+
+# En desarrollo, no copiamos el código fuente (se monta como volume)
+# Solo copiamos archivos de configuración
+
+EXPOSE 3000
+
+# Comando por defecto (se puede sobrescribir en docker-compose)
+CMD ["npm", "run", "dev"]
